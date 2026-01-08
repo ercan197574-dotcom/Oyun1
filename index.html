@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no">
+<title>Online FPS – Stabil Final</title>
+
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:Arial}
+#game{position:relative;width:100vw;height:100vh;overflow:hidden}
+#world{position:absolute;width:4000px;height:2000px;background:#111}
+
+.player,.remote{position:absolute;width:32px;height:48px;border-radius:6px}
+.player{background:#3cff3c}
+.remote{background:#00aaff}
+
+#hud{
+position:fixed;top:10px;left:10px;
+background:rgba(0,0,0,.6);padding:6px;border-radius:6px;font-size:13px
+}
+
+#minimap{
+position:fixed;top:10px;right:10px;
+width:160px;height:80px;
+background:#222;border:1px solid #555;z-index:9999
+}
+.dot{position:absolute;width:5px;height:5px;border-radius:50%}
+.me{background:#0f0}
+.other{background:#0af}
+
+#joystick{
+position:fixed;left:20px;bottom:20px;
+width:120px;height:120px;border-radius:50%;
+background:rgba(255,255,255,.15);z-index:9999
+}
+#stick{
+position:absolute;left:35px;top:35px;
+width:50px;height:50px;border-radius:50%;
+background:rgba(255,255,255,.5)
+}
+
+#fire{
+position:fixed;right:20px;bottom:30px;
+width:80px;height:80px;border-radius:50%;
+background:rgba(255,0,0,.7);
+display:flex;align-items:center;justify-content:center;
+font-weight:bold;z-index:9999
+}
+</style>
+</head>
+
+<body>
+
+<div id="hud">
+❤️ Can: <span id="hpVal">10</span><br>
+🏆 Skor: <span id="scoreVal">0</span>
+</div>
+
+<div id="minimap"></div>
+
+<div id="game">
+  <div id="world">
+    <div id="player" class="player"></div>
+  </div>
+</div>
+
+<div id="joystick"><div id="stick"></div></div>
+<div id="fire">ATEŞ</div>
+
+<script type="module">
+/* ===== FIREBASE ===== */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import { getDatabase, ref, set, onValue, remove } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-database.js";
+
+const firebaseConfig = {
+ apiKey: "AIzaSyCIlwjvUxAr04oBurLx-kP-_4onApRf3zQ",
+ authDomain: "online-silah-oyunu.firebaseapp.com",
+ databaseURL: "https://online-silah-oyunu-default-rtdb.firebaseio.com",
+ projectId: "online-silah-oyunu",
+ storageBucket: "online-silah-oyunu.appspot.com",
+ messagingSenderId: "1033224116244",
+ appId: "1:1033224116244:web:22e1c4504f17812c1b2f01"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+/* ===== ELEMENTLER ===== */
+const player = document.getElementById("player");
+const minimap = document.getElementById("minimap");
+const hpEl = document.getElementById("hpVal");
+const scoreEl = document.getElementById("scoreVal");
+const joystick = document.getElementById("joystick");
+const stick = document.getElementById("stick");
+const fireBtn = document.getElementById("fire");
+
+/* ===== OYUN ===== */
+let px=500, py=500;
+let joyX=0, joyY=0;
+let score=0, hp=10;
+
+const id = Math.random().toString(36).substr(2,9);
+
+/* ===== JOYSTICK ===== */
+joystick.addEventListener("touchmove",e=>{
+ const r=joystick.getBoundingClientRect();
+ joyX=(e.touches[0].clientX-r.left-60)/40;
+ joyY=(e.touches[0].clientY-r.top-60)/40;
+ joyX=Math.max(-1,Math.min(1,joyX));
+ joyY=Math.max(-1,Math.min(1,joyY));
+ stick.style.left=35+joyX*35+"px";
+ stick.style.top =35+joyY*35+"px";
+});
+
+joystick.addEventListener("touchend",()=>{
+ joyX=joyY=0;
+ stick.style.left="35px";
+ stick.style.top ="35px";
+});
+
+/* ===== ATEŞ ===== */
+let fireTimer=null;
+fireBtn.addEventListener("touchstart",()=>{
+ if(fireTimer) return;
+ fireTimer=setInterval(()=>{
+   score++;
+   scoreEl.textContent=score;
+ },200);
+});
+fireBtn.addEventListener("touchend",()=>{
+ clearInterval(fireTimer);
+ fireTimer=null;
+});
+
+/* ===== FIREBASE SYNC ===== */
+setInterval(()=>{
+ set(ref(db,"players/"+id),{x:px,y:py,score});
+},200);
+
+onValue(ref(db,"players"),snap=>{
+ document.querySelectorAll(".remote").forEach(e=>e.remove());
+ minimap.innerHTML="";
+ const data=snap.val()||{};
+ for(const pid in data){
+  const p=data[pid];
+  const dot=document.createElement("div");
+  dot.className="dot "+(pid===id?"me":"other");
+  dot.style.left=(p.x/4000*160)+"px";
+  dot.style.top =(p.y/2000*80)+"px";
+  minimap.appendChild(dot);
+
+  if(pid!==id){
+   const r=document.createElement("div");
+   r.className="remote";
+   r.style.left=p.x+"px";
+   r.style.top =p.y+"px";
+   document.getElementById("world").appendChild(r);
+  }
+ }
+});
+
+/* ===== GAME LOOP ===== */
+function loop(){
+ px+=joyX*3;
+ py+=joyY*3;
+ px=Math.max(0,Math.min(3968,px));
+ py=Math.max(0,Math.min(1952,py));
+ player.style.left=px+"px";
+ player.style.top =py+"px";
+ game.scrollLeft=px-200;
+ game.scrollTop =py-200;
+ requestAnimationFrame(loop);
+}
+loop();
+
+window.addEventListener("beforeunload",()=>remove(ref(db,"players/"+id)));
+</script>
+
+</body>
+</html>
